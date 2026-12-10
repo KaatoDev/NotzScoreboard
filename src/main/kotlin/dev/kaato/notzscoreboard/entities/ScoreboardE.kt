@@ -5,6 +5,7 @@ package dev.kaato.notzscoreboard.entities
 import dev.kaato.notzscoreboard.NotzScoreboard.Companion.globalScheduler
 import dev.kaato.notzscoreboard.NotzScoreboard.Companion.luckPerms
 import dev.kaato.notzscoreboard.NotzScoreboard.Companion.plugin
+import dev.kaato.notzscoreboard.NotzScoreboard.Companion.scoreboardLibrary
 import dev.kaato.notzscoreboard.NotzScoreboard.Companion.sf
 import dev.kaato.notzscoreboard.database.DatabaseManager.deleteScoreboardDB
 import dev.kaato.notzscoreboard.database.DatabaseManager.getScoreboardDB
@@ -30,17 +31,13 @@ import dev.kaato.notzscoreboard.utils.MessageUtil.join
 import dev.kaato.notzscoreboard.utils.MessageUtil.log
 import dev.kaato.notzscoreboard.utils.MessageUtil.set
 import dev.kaato.notzscoreboard.utils.OthersUtil.hasPermission
-import io.papermc.paper.scoreboard.numbers.NumberFormat
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import net.luckperms.api.node.Node
+import net.megavex.scoreboardlibrary.api.sidebar.component.SidebarComponent
 import org.bukkit.Bukkit
 import org.bukkit.ChatColor
 import org.bukkit.entity.Player
-import org.bukkit.scheduler.BukkitRunnable
-import org.bukkit.scheduler.BukkitTask
-import org.bukkit.scoreboard.Criteria
-import org.bukkit.scoreboard.DisplaySlot
 import java.time.LocalDateTime
 import java.util.*
 import kotlin.random.Random
@@ -332,64 +329,61 @@ class ScoreboardE(val id: Int) {
 
     /** Sets the scoreboard on the player */
     private fun scoreboardCreate(player: Player) {
-        val scoreboard = Bukkit.getScoreboardManager().newScoreboard
-        if (hasAnimation(placeholderRegex.replace(getPlaceholder("title")) { it.groupValues[1] }))
-            animatedLines["title"] = placeholderRegex.replace(getPlaceholder("title")) { it.groupValues[1] }
+        val scoreboard = scoreboardLibrary.createSidebar()
+        if (hasAnimation(placeholderRegex.replace(getPlaceholder("title")) { it.groupValues[1] })) animatedLines["title"] = placeholderRegex.replace(getPlaceholder("title")) { it.groupValues[1] }
 
-        val objective = try {
-            scoreboard.registerNewObjective(name, Criteria.DUMMY, c(set(getPlaceholder("title"))))
-        } catch (ignore: NoClassDefFoundError) {
-            scoreboard.registerNewObjective(name, "DUMMY", c(set(getPlaceholder("title"))))
-        }
+        val playerLines = SidebarComponent.builder().let {
+            lines.forEachIndexed { i, line ->
+                it.add
 
-        try {
-            objective.numberFormat(NumberFormat.blank())
-        } catch (ignore: NoClassDefFoundError) {
-        }
-        objective.displaySlot = DisplaySlot.SIDEBAR
 
-        lines.forEachIndexed { i, line ->
-            val index = lines.size - i - 1
-            var entry = ChatColor.entries[index].toString()
 
-            val team = scoreboard.registerNewTeam("line_$index")
 
-            var prefix = line
 
-            if (line.contains(multilineRegex)) {
-                multilinesInterval[line] = multilineTime + 1
-                suffixLines[team.name] = line
 
-            } else if (line.contains(":") || hasPlaceholderRegex(line)) {
-                var suffix: String
+                val index = lines.size - i - 1
+                var entry = ChatColor.entries[index].toString()
 
-                if (line.contains("::")) {
-                    prefix = line.split("::")[0]
-                    suffix = line.split("::")[1]
-                } else if (line.contains(":")) {
-                    prefix = line.split(":")[0] + ":"
-                    suffix = join(line.split(":"), ":").substring(prefix.length)
-                } else {
-                    prefix = line.replace(placeholderRegex, "")
-                    suffix = line.replace(prefix, "")
+                val team = scoreboard.registerNewTeam("line_$index")
+
+                var prefix = line
+
+                if (line.contains(multilineRegex)) {
+                    multilinesInterval[line] = multilineTime + 1
+                    suffixLines[team.name] = line
+
+                } else if (line.contains(":") || hasPlaceholderRegex(line)) {
+                    var suffix: String
+
+                    if (line.contains("::")) {
+                        prefix = line.split("::")[0]
+                        suffix = line.split("::")[1]
+                    } else if (line.contains(":")) {
+                        prefix = line.split(":")[0] + ":"
+                        suffix = join(line.split(":"), ":").substring(prefix.length)
+                    } else {
+                        prefix = line.replace(placeholderRegex, "")
+                        suffix = line.replace(prefix, "")
+                    }
+
+                    suffixLines[team.name] = suffix
                 }
 
-                suffixLines[team.name] = suffix
+                prefix = set(prefix, player)
+
+                if (checkPlayerVersion(player.uniqueId)) {
+                    prefix = LegacyComponentSerializer.legacySection().serialize(c(set(prefix)))
+                    if (prefix.length > 16 && checkPlayerVersion(player.uniqueId)) entry = prefix.substring(16)
+                    entry += ChatColor.WHITE
+
+                }
+
+                team.addEntry(entry)
+                team.prefix(c(prefix))
+                objective.getScore(entry).score = index
             }
-
-            prefix = set(prefix, player)
-
-            if (checkPlayerVersion(player.uniqueId)) {
-                prefix = LegacyComponentSerializer.legacySection().serialize(c(set(prefix)))
-                if (prefix.length > 16 && checkPlayerVersion(player.uniqueId)) entry = prefix.substring(16)
-                entry += ChatColor.WHITE
-
-            }
-
-            team.addEntry(entry)
-            team.prefix(c(prefix))
-            objective.getScore(entry).score = index
-        }
+            it
+        }.build()
 
         try {
             player.scoreboard = scoreboard
@@ -452,13 +446,11 @@ class ScoreboardE(val id: Int) {
 
                     else -> {
                         if (hasAnimation(placeholder)) {
-                            if (!animatedLines.containsKey(it.key))
-                                animatedLines[it.key] = placeholder
+                            if (!animatedLines.containsKey(it.key)) animatedLines[it.key] = placeholder
                             doReturn = true
                             ""
                         } else {
-                            if (animatedLines.containsKey(it.key))
-                                animatedLines.remove(it.key)
+                            if (animatedLines.containsKey(it.key)) animatedLines.remove(it.key)
                             placeholders.groupValues[0]
                         }
                     }

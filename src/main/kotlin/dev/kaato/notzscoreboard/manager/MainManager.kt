@@ -68,6 +68,7 @@ object MainManager {
 
         globalScheduler.runDelayed(plugin, {
             loadAnimations()
+            startScoreboardLibrary()
             loadScoreboardManager()
             start()
             sendAdmin("&2NotzScoreboard &ainitialized! (${load / 1000.0}s)")
@@ -101,5 +102,18 @@ object MainManager {
     private fun bStats() {
         val pluginId = 28538
         if (cf.config.getBoolean("bStats")) Metrics(plugin, pluginId)
+    }
+
+    private fun startScoreboardLibrary() {
+        try {
+            scoreboardLibrary = ScoreboardLibrary.loadScoreboardLibrary(plugin)
+        } catch (_: NoPacketAdapterAvailableException) {
+            scoreboardLibrary = NoopScoreboardLibrary()
+            plugin.logger.warning("Server version unsupported, scoreboard functionality will not be visible!")
+        }
+    }
+
+    private fun stopScoreboardLibrary() {
+        scoreboardLibrary.close()
     }
 }

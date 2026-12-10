@@ -23,6 +23,7 @@ class NotzScoreboard : JavaPlugin() {
 
         lateinit var plugin: JavaPlugin
         lateinit var dao: DAO
+        lateinit var scoreboardLibrary: ScoreboardLibrary
         var luckPerms: LuckPerms? = null
     }
 
